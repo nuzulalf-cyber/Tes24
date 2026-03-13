@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Quicksand', sans-serif; }
+        
+        /* Overlay Utama */
+        #main-overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            display: flex; justify-content: center; align-items: center; 
+            z-index: 99999; background-color: rgba(0,0,0,0.01); /* Hampir transparan tapi menangkap klik */
+        }
+
+        #stage { position: relative; width: 300px; height: 250px; }
+
+        /* --- KARAKTER HEWAN --- */
+        #doll {
+            width: 80px; height: 80px; position: absolute; top: 40px; left: 110px; z-index: 10; 
+            border: 3px solid #fff; transition: 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); opacity: 0;
+            border-radius: 50% 50% 45% 45%;
+        }
+        .ear { position: absolute; background: inherit; border: 3px solid #fff; z-index: -1; }
+
+        /* --- AMPLOP --- */
+        #envelope { width: 300px; height: 180px; position: absolute; bottom: 0; border-radius: 0 0 15px 15px; z-index: 30; border: 2px solid #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.1); cursor: pointer; }
+        #flap { position: absolute; top: 70px; left: 0; width: 0; height: 0; border-left: 150px solid transparent; border-right: 150px solid transparent; z-index: 40; transform-origin: top; transition: 0.6s; pointer-events: none; }
+
+        /* --- KARTU PESAN --- */
+        #card-container { width: 260px; height: 210px; border-radius: 15px; position: absolute; top: 80px; left: 20px; z-index: 20; opacity: 0; transition: 0.8s; text-align: center; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; }
+
+        /* --- ANIMASI BUKA --- */
+        .open #flap { transform: rotateX(180deg); z-index: 5; }
+        .open #card-container { transform: translateY(-140px); opacity: 1; pointer-events: auto; }
+        .open #doll { transform: translateY(-200px); opacity: 1; }
+
+        .title-text { font-family: 'Fredoka One', cursive; font-size: 18px; margin: 0 0 8px 0; }
+        .body-text { font-size: 13px; margin: 0 0 15px 0; line-height: 1.4; }
+        .btn-style { border: none; padding: 12px 25px; border-radius: 25px; font-weight: bold; cursor: pointer; pointer-events: auto; }
+
+        /* UI Tutorial AR */
+        #tutorial-ui { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 100000; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="main-overlay">
+        <div id="stage">
+            <div id="flap"></div>
+            <div id="doll">
+                <div id="ear-l" class="ear"></div>
+                <div id="ear-r" class="ear"></div>
+                <div style="width:6px;height:6px;background:#333;border-radius:50%;position:absolute;top:35px;left:22px;"></div>
+                <div style="width:6px;height:6px;background:#333;border-radius:50%;position:absolute;top:35px;right:22px;"></div>
+                <div style="width:10px;height:5px;border:2px solid #333;border-radius:0 0 10px 10px;border-top:0;position:absolute;top:50px;left:35px;"></div>
+            </div>
+            <div id="card-container">
+                <p class="title-text" id="judul-teks"></p>
+                <p class="body-text" id="isi-teks"></p>
+                <button class="btn-style" id="btn-next" style="display:none;" onclick="handleNext()"></button>
+            </div>
+            <div id="envelope" onclick="openEnvelope()"></div>
+        </div>
+    </div>
+
+    <div id="tutorial-ui">
+        <div style="width: 70px; height: 110px; border: 4px dashed white; border-radius: 12px; margin-bottom: 25px; animation: pulse 1.5s infinite;"></div>
+        <p id="tuto-teks" style="padding: 0 30px; margin-bottom: 25px; font-weight: 700;"></p>
+        <button class="btn-style" id="btn-oke" onclick="startAR()">SIAP, MULAI! ✨</button>
+    </div>
+
+    <a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: no;" vr-mode-ui="enabled: false">
+        <a-assets><video id="kadoVideo" src="./video.mp4" loop="true" crossorigin="anonymous" playsinline webkit-playsinline></video></a-assets>
+        <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+        <a-entity mindar-image-target="targetIndex: 0" id="targetEntity">
+            <a-video id="videoDisplay" src="#kadoVideo"></a-video>
+        </a-entity>
+    </a-scene>
+
+    <script>
+        /* ==========================================================
+           1. KONFIGURASI LENGKAP (SESUAIKAN DI SINI)
+           ========================================================== */
+        const config = {
+            // AR Settings (Angka Sakti)
+            lebarVideo: 1.0, 
+            tinggiVideo: 0.7,
+            posisiY: 0,
+
+            // Karakter: 'kucing', 'beruang', 'kelinci'
+            dollType: 'kucing', 
+            warnaDoll: "#f4a261",
+
+            // Warna Detail
+            bgLayar: "#fdf6e3",
+            bgTutorial: "#264653",
+            warnaTeksTuto: "#ffffff",
+            amplopUtama: "#e76f51",
+            amplopTutup: "#d65d41",
+            kartuPutih: "#ffffff",
+            tombolWarna: "#2a9d8f",
+            tombolTeks: "#ffffff",
+
+            // Pesan Slide
+            slides: [
+                { t: "Halo Cantik!", b: "Ada sesuatu yang ingin aku sampaikan lewat foto ini..." },
+                { t: "Buka Kejutan?", b: "Satu langkah lagi untuk melihat videonya." }
+            ],
+            labelLanjut: "LANJUT",
+            labelAkhir: "BUKA VIDEO AR ✨"
+        };
+
+        /* ==========================================================
+           2. LOGIKA ANTI-MACET
+           ========================================================== */
+        let currentSlide = 0;
+        let isOpen = false;
+
+        function init() {
+            // Atur Warna
+            document.body.style.backgroundColor = config.bgLayar;
+            document.getElementById('main-overlay').style.backgroundColor = config.bgLayar;
+            document.getElementById('envelope').style.backgroundColor = config.amplopUtama;
+            document.getElementById('flap').style.borderTop = `110px solid ${config.amplopTutup}`;
+            document.getElementById('card-container').style.backgroundColor = config.kartuPutih;
+            document.getElementById('tutorial-ui').style.backgroundColor = config.bgTutorial;
+            document.getElementById('tutorial-ui').style.color = config.warnaTeksTuto;
+
+            // Tombol
+            const btns = [document.getElementById('btn-next'), document.getElementById('btn-oke')];
+            btns.forEach(b => {
+                b.style.backgroundColor = config.tombolWarna;
+                b.style.color = config.tombolTeks;
+            });
+
+            // Karakter
+            const doll = document.getElementById('doll');
+            doll.style.backgroundColor = config.warnaDoll;
+            const el = document.getElementById('ear-l'), er = document.getElementById('ear-r');
+            if(config.dollType==='kucing'){ el.style.cssText="width:20px;height:20px;top:-10px;left:5px;border-radius:5px 15px 0 0;transform:rotate(-15deg);"; er.style.cssText="width:20px;height:20px;top:-10px;right:5px;border-radius:15px 5px 0 0;transform:rotate(15deg);"; }
+            if(config.dollType==='beruang'){ el.style.cssText="width:25px;height:25px;top:-15px;left:0;border-radius:50%;"; er.style.cssText="width:25px;height:25px;top:-15px;right:0;border-radius:50%;"; }
+            if(config.dollType==='kelinci'){ el.style.cssText="width:15px;height:40px;top:-35px;left:15px;border-radius:10px;"; er.style.cssText="width:15px;height:40px;top:-35px;right:15px;border-radius:10px;"; }
+
+            // AR Video
+            const v = document.getElementById('videoDisplay');
+            v.setAttribute('width', config.lebarVideo); v.setAttribute('height', config.tinggiVideo); v.setAttribute('position', `0 ${config.posisiY} 0`);
+
+            updateSlide();
+        }
+
+        function updateSlide() {
+            document.getElementById('judul-teks').innerText = config.slides[currentSlide].t;
+            document.getElementById('isi-teks').innerText = config.slides[currentSlide].b;
+            document.getElementById('btn-next').innerText = (currentSlide === config.slides.length - 1) ? config.labelAkhir : config.labelLanjut;
+        }
+
+        function openEnvelope() {
+            if (!isOpen) {
+                document.getElementById('stage').classList.add('open');
+                setTimeout(() => { 
+                    document.getElementById('btn-next').style.display = 'inline-block';
+                }, 800);
+                isOpen = true;
+            }
+        }
+
+        function handleNext() {
+            if (currentSlide < config.slides.length - 1) {
+                currentSlide++;
+                updateSlide();
+            } else {
+                document.getElementById('tuto-teks').innerText = "Arahkan kamera ke foto untuk melihat kejutan!";
+                document.getElementById('tutorial-ui').style.display = 'flex';
+            }
+        }
+
+        function startAR() {
+            // --- KUNCI PEMBERSIHAN ---
+            document.getElementById('tutorial-ui').style.display = 'none';
+            document.getElementById('main-overlay').style.display = 'none'; // Hapus total overlay amplop
+            
+            // Start AR
+            const scene = document.querySelector('a-scene');
+            scene.systems["mindar-image-system"].start();
+        }
+
+        init();
+        const target = document.querySelector('#targetEntity');
+        target.addEventListener("targetFound", () => { document.getElementById('kadoVideo').play(); });
+        target.addEventListener("targetLost", () => { document.getElementById('kadoVideo').pause(); });
+    </script>
+
+    <style> @keyframes pulse { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.1); opacity: 0.7; } 100% { transform: scale(1); opacity: 1; } } </style>
+</body>
+</html>
